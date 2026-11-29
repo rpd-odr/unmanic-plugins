@@ -1,3 +1,7 @@
+**<span style="color:#56adda">0.1.20-av1dv-1.2</span>**
+- Treats the extractor's explicit `File doesn't contain dynamic metadata` response (exit code 1) as confirmed HDR10+ absence.
+- Keeps timeouts, other non-zero exits, and invalid extractor output as inconclusive; Dolby Vision handling and the AV1 metadata pipeline are unchanged.
+
 **<span style="color:#56adda">0.1.20-av1dv-1.1</span>**
 - Increases the HDR10+ bitstream-detection timeout from 180 to 480 seconds, based on a measured 307-second extraction of a 266,165-frame 4K source.
 - Keeps the fail-safe behavior: timeout or any inconclusive detection still blocks the AV1 transcode rather than assuming HDR10+ is absent.

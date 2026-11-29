@@ -186,6 +186,16 @@ class DolbyVisionDetect:
                 )
                 if result.returncode != 0:
                     detail = (result.stdout or "").strip().replace("\n", " ")
+
+                    if (
+                        result.returncode == 1
+                        and "file doesn't contain dynamic metadata" in detail.lower()
+                    ):
+                        self._wlog(
+                            "HDR10+ detection: absent (extractor reports no dynamic metadata)"
+                        )
+                        return False
+
                     self._wlog(
                         "HDR10+ bitstream detection inconclusive (exit {}): {}".format(
                             result.returncode, detail[-500:]
