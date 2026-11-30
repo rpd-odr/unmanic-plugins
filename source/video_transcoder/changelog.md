@@ -1,3 +1,8 @@
+**<span style="color:#56adda">0.1.20-av1dv-1.5</span>**
+- Treats a source as confirmed SDR only when FFprobe reports BT.709 colour space, transfer, and primaries together and reports no video side data.
+- Skips the HDR10+ bitstream fallback for that explicitly tagged SDR case, avoiding false inconclusive results such as HEVC `Invalid PPS index`.
+- Keeps the fail-safe fallback for HDR, partial, missing, or contradictory colour metadata; Dolby Vision P8.1 and HDR10+ preservation paths are unchanged.
+
 **<span style="color:#56adda">0.1.20-av1dv-1.3</span>**
 - Allows symmetric physical letterbox cropping when the source RPU explicitly reports all Level 5 active-area offsets as N/A.
 - In that case, preserves and reinjects the original RPU unchanged; it does not invent offsets or run the L5-clearing edit.
