@@ -217,7 +217,6 @@ def validate_crop_against_rpu(dovi_tool, rpu_path, crop_value, source_info):
 
     source_w = int(source_info.get("width") or 0)
     source_h = int(source_info.get("height") or 0)
-    crop_right = source_w - crop_w - crop_x
     crop_bottom = source_h - crop_h - crop_y
 
     # The tested RPU edit only supports symmetric top/bottom letterbox crops.
@@ -232,14 +231,37 @@ def validate_crop_against_rpu(dovi_tool, rpu_path, crop_value, source_info):
         "Checking Dolby Vision Level 5 active-area offsets",
         capture=True
     )
+    frames_match = re.search(r"^\\s*Frames:\\s*(\\d+)\\s*$", summary, flags=re.MULTILINE)
+    if not frames_match:
+        raise RuntimeError("Could not determine source RPU frame count")
+
+    l5_line = re.search(
+        r"^\\s*L5 offsets:\\s*(.*?)\\s*$",
+        summary,
+        flags=re.IGNORECASE | re.MULTILINE
+    )
+    if not l5_line:
+        raise RuntimeError("Could not determine Dolby Vision Level 5 offsets from source RPU")
+
+    l5_values = re.sub(r"\\s+", "", l5_line.group(1)).lower()
+    if l5_values == "top=n/a,bottom=n/a,left=n/a,right=n/a":
+        log(
+            "Source RPU has no Level 5 active-area offsets; "
+            "keeping the detected physical crop {}".format(crop_value)
+        )
+        return int(frames_match.group(1)), crop_value, False
+
     match = re.search(
-        r"L5 offsets:\s*top=(\d+)(?:\.\.(\d+))?,\s*bottom=(\d+)(?:\.\.(\d+))?"
-        r"(?:,\s*left=(\d+)(?:\.\.(\d+))?,\s*right=(\d+)(?:\.\.(\d+))?)?",
+        r"L5 offsets:\\s*top=(\\d+)(?:\\.\\.(\\d+))?,\\s*bottom=(\\d+)(?:\\.\\.(\\d+))?"
+        r"(?:,\\s*left=(\\d+)(?:\\.\\.(\\d+))?,\\s*right=(\\d+)(?:\\.\\.(\\d+))?)?",
         summary,
         flags=re.IGNORECASE
     )
     if not match:
-        raise RuntimeError("Could not determine Dolby Vision Level 5 offsets from source RPU")
+        raise RuntimeError(
+            "Dolby Vision Level 5 offsets are partially present or malformed; "
+            "refusing to rewrite RPU"
+        )
 
     top_max = int(match.group(2) or match.group(1))
     bottom_max = int(match.group(4) or match.group(3))
@@ -277,11 +299,7 @@ def validate_crop_against_rpu(dovi_tool, rpu_path, crop_value, source_info):
                 resolved_crop, crop_value
             )
         )
-    frames_match = re.search(r"^\s*Frames:\s*(\d+)\s*$", summary, flags=re.MULTILINE)
-    if not frames_match:
-        raise RuntimeError("Could not determine source RPU frame count")
-    return int(frames_match.group(1)), resolved_crop
-
+    return int(frames_match.group(1)), resolved_crop, True
 
 def apply_resolved_crop(ffmpeg_args, detected_crop, resolved_crop):
     if detected_crop == resolved_crop:
@@ -327,53 +345,63 @@ def prepare_dovi_hevc(ffmpeg, dovi_tool, source, workdir, crop_value, source_inf
         "Extracting original Dolby Vision RPU for crop validation"
     )
 
-    source_rpu_frames, resolved_crop = validate_crop_against_rpu(
+    source_rpu_frames, resolved_crop, has_l5_offsets = validate_crop_against_rpu(
         dovi_tool, source_rpu, crop_value, source_info
     )
 
-    # This legacy crop-adjustment mode was validated against the source MKV:
-    # it clears Level 5 active-area offsets while retaining the RPU metadata.
-    run_checked(
-        [dovi_tool, "-c", "extract-rpu", "-i", source, "-o", edited_rpu],
-        "Extracting and clearing Dolby Vision Level 5 active-area offsets"
-    )
-
-    adjusted_summary = run_checked(
-        [dovi_tool, "info", "-s", edited_rpu],
-        "Verifying crop-adjusted Dolby Vision RPU",
-        capture=True
-    )
-    frames_match = re.search(
-        r"^\s*Frames:\s*(\d+)\s*$", adjusted_summary, flags=re.MULTILINE
-    )
-    offsets_match = re.search(
-        r"L5 offsets:\s*top=(\d+).*?bottom=(\d+).*?left=(\d+).*?right=(\d+)",
-        adjusted_summary,
-        flags=re.IGNORECASE
-    )
-    if not frames_match or int(frames_match.group(1)) != source_rpu_frames:
-        adjusted_frames = int(frames_match.group(1)) if frames_match else "unknown"
-        raise RuntimeError(
-            "Crop-adjusted RPU frame count {} differs from source {}".format(
-                adjusted_frames, source_rpu_frames
-            )
+    rpu_for_injection = source_rpu
+    if has_l5_offsets:
+        # When source L5 offsets exist, clear them for the physically cropped
+        # base layer and verify the edited RPU before reinjecting it.
+        run_checked(
+            [dovi_tool, "-c", "extract-rpu", "-i", source, "-o", edited_rpu],
+            "Extracting and clearing Dolby Vision Level 5 active-area offsets"
         )
-    if not offsets_match:
-        raise RuntimeError("Could not verify Level 5 offsets in crop-adjusted RPU")
-    adjusted_offsets = tuple(int(value) for value in offsets_match.groups())
-    if adjusted_offsets != (0, 0, 0, 0):
-        raise RuntimeError(
-            "Crop-adjusted RPU still contains non-zero Level 5 offsets: {}".format(
-                adjusted_offsets
+
+        adjusted_summary = run_checked(
+            [dovi_tool, "info", "-s", edited_rpu],
+            "Verifying crop-adjusted Dolby Vision RPU",
+            capture=True
+        )
+        frames_match = re.search(
+            r"^\\s*Frames:\\s*(\\d+)\\s*$", adjusted_summary, flags=re.MULTILINE
+        )
+        offsets_match = re.search(
+            r"L5 offsets:\\s*top=(\\d+).*?bottom=(\\d+).*?left=(\\d+).*?right=(\\d+)",
+            adjusted_summary,
+            flags=re.IGNORECASE
+        )
+        if not frames_match or int(frames_match.group(1)) != source_rpu_frames:
+            adjusted_frames = int(frames_match.group(1)) if frames_match else "unknown"
+            raise RuntimeError(
+                "Crop-adjusted RPU frame count {} differs from source {}".format(
+                    adjusted_frames, source_rpu_frames
+                )
             )
+        if not offsets_match:
+            raise RuntimeError("Could not verify Level 5 offsets in crop-adjusted RPU")
+        adjusted_offsets = tuple(int(value) for value in offsets_match.groups())
+        if adjusted_offsets != (0, 0, 0, 0):
+            raise RuntimeError(
+                "Crop-adjusted RPU still contains non-zero Level 5 offsets: {}".format(
+                    adjusted_offsets
+                )
+            )
+        rpu_for_injection = edited_rpu
+    else:
+        log(
+            "Source RPU has no Level 5 active-area offsets; "
+            "preserving the original RPU unchanged for the physical crop"
         )
 
     run_checked(
         [
             dovi_tool, "inject-rpu", "-i", source_hevc,
-            "--rpu-in", edited_rpu, "-o", prepared_hevc
+            "--rpu-in", rpu_for_injection, "-o", prepared_hevc
         ],
-        "Injecting crop-adjusted Dolby Vision RPU into HEVC"
+        "Injecting {}Dolby Vision RPU into HEVC".format(
+            "crop-adjusted " if has_l5_offsets else "original "
+        )
     )
     return prepared_hevc, resolved_crop
 

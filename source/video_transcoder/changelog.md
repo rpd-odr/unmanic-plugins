@@ -1,3 +1,8 @@
+**<span style="color:#56adda">0.1.20-av1dv-1.3</span>**
+- Allows symmetric physical letterbox cropping when the source RPU explicitly reports all Level 5 active-area offsets as N/A.
+- In that case, preserves and reinjects the original RPU unchanged; it does not invent offsets or run the L5-clearing edit.
+- Keeps strict validation for present offsets, partial/malformed metadata, crop mismatches, and RPU frame counts.
+
 **<span style="color:#56adda">0.1.20-av1dv-1.2</span>**
 - Treats the extractor's explicit `File doesn't contain dynamic metadata` response (exit code 1) as confirmed HDR10+ absence.
 - Keeps timeouts, other non-zero exits, and invalid extractor output as inconclusive; Dolby Vision handling and the AV1 metadata pipeline are unchanged.
