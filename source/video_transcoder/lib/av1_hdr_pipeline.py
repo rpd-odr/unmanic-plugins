@@ -231,19 +231,19 @@ def validate_crop_against_rpu(dovi_tool, rpu_path, crop_value, source_info):
         "Checking Dolby Vision Level 5 active-area offsets",
         capture=True
     )
-    frames_match = re.search(r"^\\s*Frames:\\s*(\\d+)\\s*$", summary, flags=re.MULTILINE)
+    frames_match = re.search(r"^\s*Frames:\s*(\d+)\s*$", summary, flags=re.MULTILINE)
     if not frames_match:
         raise RuntimeError("Could not determine source RPU frame count")
 
     l5_line = re.search(
-        r"^\\s*L5 offsets:\\s*(.*?)\\s*$",
+        r"^\s*L5 offsets:\s*(.*?)\s*$",
         summary,
         flags=re.IGNORECASE | re.MULTILINE
     )
     if not l5_line:
         raise RuntimeError("Could not determine Dolby Vision Level 5 offsets from source RPU")
 
-    l5_values = re.sub(r"\\s+", "", l5_line.group(1)).lower()
+    l5_values = re.sub(r"\s+", "", l5_line.group(1)).lower()
     if l5_values == "top=n/a,bottom=n/a,left=n/a,right=n/a":
         log(
             "Source RPU has no Level 5 active-area offsets; "
@@ -252,8 +252,8 @@ def validate_crop_against_rpu(dovi_tool, rpu_path, crop_value, source_info):
         return int(frames_match.group(1)), crop_value, False
 
     match = re.search(
-        r"L5 offsets:\\s*top=(\\d+)(?:\\.\\.(\\d+))?,\\s*bottom=(\\d+)(?:\\.\\.(\\d+))?"
-        r"(?:,\\s*left=(\\d+)(?:\\.\\.(\\d+))?,\\s*right=(\\d+)(?:\\.\\.(\\d+))?)?",
+        r"L5 offsets:\s*top=(\d+)(?:\.\.(\d+))?,\s*bottom=(\d+)(?:\.\.(\d+))?"
+        r"(?:,\s*left=(\d+)(?:\.\.(\d+))?,\s*right=(\d+)(?:\.\.(\d+))?)?",
         summary,
         flags=re.IGNORECASE
     )
@@ -364,10 +364,10 @@ def prepare_dovi_hevc(ffmpeg, dovi_tool, source, workdir, crop_value, source_inf
             capture=True
         )
         frames_match = re.search(
-            r"^\\s*Frames:\\s*(\\d+)\\s*$", adjusted_summary, flags=re.MULTILINE
+            r"^\s*Frames:\s*(\d+)\s*$", adjusted_summary, flags=re.MULTILINE
         )
         offsets_match = re.search(
-            r"L5 offsets:\\s*top=(\\d+).*?bottom=(\\d+).*?left=(\\d+).*?right=(\\d+)",
+            r"L5 offsets:\s*top=(\d+).*?bottom=(\d+).*?left=(\d+).*?right=(\d+)",
             adjusted_summary,
             flags=re.IGNORECASE
         )
