@@ -123,6 +123,34 @@ class DolbyVisionDetect:
         )
         return supported
 
+    def _is_explicit_sdr_bt709(self, probe_data) -> bool:
+        """
+        Return True only for a video stream explicitly tagged as SDR BT.709.
+
+        Require all three colour characteristics and reject any reported video
+        side data. Missing, partial, HDR, or contradictory metadata must fall
+        through to the normal HDR10+ bitstream detector.
+        """
+        video_data = self._first_video_stream(probe_data)
+        if not isinstance(video_data, dict):
+            return False
+
+        expected = {
+            "color_space": "bt709",
+            "color_transfer": "bt709",
+            "color_primaries": "bt709",
+        }
+        for key, value in expected.items():
+            actual = str(video_data.get(key, "")).strip().lower()
+            if actual != value:
+                return False
+
+        side_data = video_data.get("side_data_list")
+        if side_data not in (None, []):
+            return False
+
+        return True
+
     def detect_hdr10plus(self, probe_data, source_path=None):
         """
         Detect HDR10+ from FFprobe side data, with a bitstream extractor fallback.
@@ -148,6 +176,13 @@ class DolbyVisionDetect:
         if walk(self._first_video_stream(probe_data)):
             self._wlog("HDR10+ detection: present (FFprobe side data)")
             return True
+
+        if self._is_explicit_sdr_bt709(probe_data):
+            self._wlog(
+                "HDR10+ detection: absent (explicit SDR BT.709 colour characteristics; "
+                "no video side data reported by FFprobe)"
+            )
+            return False
 
         if not source_path:
             self._wlog(
