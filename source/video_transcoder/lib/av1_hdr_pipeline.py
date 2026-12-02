@@ -345,9 +345,28 @@ def prepare_dovi_hevc(ffmpeg, dovi_tool, source, workdir, crop_value, source_inf
         "Extracting original Dolby Vision RPU for crop validation"
     )
 
-    source_rpu_frames, resolved_crop, has_l5_offsets = validate_crop_against_rpu(
-        dovi_tool, source_rpu, crop_value, source_info
-    )
+    if crop_value:
+        source_rpu_frames, resolved_crop, has_l5_offsets = validate_crop_against_rpu(
+            dovi_tool, source_rpu, crop_value, source_info
+        )
+    else:
+        summary = run_checked(
+            [dovi_tool, "info", "-s", source_rpu],
+            "Checking source Dolby Vision RPU",
+            capture=True
+        )
+        frames_match = re.search(
+            r"^\\s*Frames:\\s*(\\d+)\\s*$", summary, flags=re.MULTILINE
+        )
+        if not frames_match:
+            raise RuntimeError("Could not determine source RPU frame count")
+        source_rpu_frames = int(frames_match.group(1))
+        resolved_crop = None
+        has_l5_offsets = False
+        log(
+            "No physical crop detected; preserving original Dolby Vision RPU "
+            "and preparing an RPU-bearing HEVC input for SVT-AV1"
+        )
 
     rpu_for_injection = source_rpu
     if has_l5_offsets:
@@ -698,12 +717,8 @@ def main(config_path):
         source_frame_rate = (
             get_constant_frame_rate(info) if dovi_present else None
         )
-        if info.get("codec_name") != "hevc" and dovi_present and crop_value:
-            raise RuntimeError("The crop-adjusted DV path currently requires an HEVC source")
-        if dovi_present and crop_value and get_video_stream_count(ffprobe, source) != 1:
-            raise RuntimeError(
-                "Crop-adjusted DV preparation currently requires exactly one video stream"
-            )
+        if info.get("codec_name") != "hevc" and dovi_present:
+            raise RuntimeError("The Dolby Vision RPU preparation path currently requires an HEVC source")
         if dovi_present and get_video_stream_count(ffprobe, source) != 1:
             raise RuntimeError(
                 "Dolby Vision final remux currently requires exactly one video stream"
@@ -717,7 +732,7 @@ def main(config_path):
             hdr_json = os.path.join(workdir, "source_hdr10plus.json")
             hdr_frames = extract_hdr10plus(hdr_tool, source, hdr_json)
 
-        if dovi_present and crop_value:
+        if dovi_present:
             dovi_tool = tool("dovi_tool", "DOVI_TOOL")
             frame_rate = info.get("avg_frame_rate") or info.get("r_frame_rate")
             nominal_rate = info.get("r_frame_rate")
@@ -732,7 +747,8 @@ def main(config_path):
             prepared_hevc, resolved_crop = prepare_dovi_hevc(
                 ffmpeg, dovi_tool, source, workdir, crop_value, info
             )
-            ffmpeg_args = apply_resolved_crop(ffmpeg_args, crop_value, resolved_crop)
+            if crop_value:
+                ffmpeg_args = apply_resolved_crop(ffmpeg_args, crop_value, resolved_crop)
             prepared_frames = count_video_packets(ffprobe, prepared_hevc, "hevc")
             source_frames = count_video_packets(ffprobe, source)
             if prepared_frames != source_frames:
