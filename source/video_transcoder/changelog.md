@@ -1,3 +1,9 @@
+**<span style="color:#56adda">0.1.20-av1dv-1.6</span>**
+- Always extracts the source HEVC and reinjects the original Dolby Vision RPU into a prepared elementary stream before SVT-AV1 encoding, including sources with no detected crop.
+- Keeps Level 5 crop validation and adjustment only for physically cropped sources; no-crop sources preserve their original RPU unchanged.
+- Verifies prepared/source HEVC packet counts and routes the prepared video input to the encoder while retaining audio and subtitle streams from the original container.
+- Fixes SVT-AV1 failures where Dolby Vision coding was enabled but decoded frames lacked `AV_FRAME_DATA_DOVI_METADATA` on no-crop DV sources.
+
 **<span style="color:#56adda">0.1.20-av1dv-1.5</span>**
 - Treats a source as confirmed SDR only when FFprobe reports BT.709 colour space, transfer, and primaries together and reports no video side data.
 - Skips the HDR10+ bitstream fallback for that explicitly tagged SDR case, avoiding false inconclusive results such as HEVC `Invalid PPS index`.
