@@ -356,7 +356,7 @@ def prepare_dovi_hevc(ffmpeg, dovi_tool, source, workdir, crop_value, source_inf
             capture=True
         )
         frames_match = re.search(
-            r"^\\s*Frames:\\s*(\\d+)\\s*$", summary, flags=re.MULTILINE
+            r"^\s*Frames:\s*(\d+)\s*$", summary, flags=re.MULTILINE
         )
         if not frames_match:
             raise RuntimeError("Could not determine source RPU frame count")
