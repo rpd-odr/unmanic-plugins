@@ -1,5 +1,10 @@
 name: Unmanic Plugin Test and Generate Repo
 
+# Prevent older pushes from deploying stale repository metadata after newer pushes.
+concurrency:
+  group: unmanic-plugin-repo-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
