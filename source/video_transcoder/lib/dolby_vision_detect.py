@@ -184,6 +184,53 @@ class DolbyVisionDetect:
             )
             return False
 
+        video_data = self._first_video_stream(probe_data)
+        codec_name = (
+            str(video_data.get("codec_name", "")).strip().lower()
+            if isinstance(video_data, dict) else ""
+        )
+
+        # The bundled hdr10plus_tool_av1 fallback only accepts HEVC input.
+        # Most H.264 library sources are SDR; avoid invoking an HEVC-only
+        # extractor for them. Explicit HDR indicators always take precedence.
+        if codec_name == "h264":
+            transfer = str(
+                video_data.get("color_transfer", "")
+            ).strip().lower()
+            hdr_transfers = {"smpte2084", "arib-std-b67"}
+            side_data = video_data.get("side_data_list")
+            hdr_side_data = False
+            if isinstance(side_data, list):
+                for item in side_data:
+                    if not isinstance(item, dict):
+                        continue
+                    label = " ".join(
+                        str(item.get(key, "")).lower()
+                        for key in ("side_data_type", "side_data_type_name")
+                    )
+                    if any(marker in label for marker in (
+                        "mastering display",
+                        "content light level",
+                        "dolby vision",
+                        "2094-40",
+                        "hdr10+",
+                    )):
+                        hdr_side_data = True
+                        break
+
+            if transfer in hdr_transfers or hdr_side_data:
+                self._wlog(
+                    "HDR10+ detection inconclusive: H.264 source has explicit HDR "
+                    "indicators; HEVC-only bitstream fallback skipped"
+                )
+                return None
+
+            self._wlog(
+                "HDR10+ detection: absent (H.264 treated as SDR by codec policy; "
+                "no explicit HDR indicators reported by FFprobe)"
+            )
+            return False
+
         if not source_path:
             self._wlog(
                 "HDR10+ detection inconclusive: FFprobe reported no metadata "
