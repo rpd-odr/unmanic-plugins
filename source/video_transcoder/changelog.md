@@ -1,3 +1,8 @@
+**<span style="color:#56adda">0.1.20-av1dv-1.7</span>**
+- Treats H.264 sources as SDR when FFprobe reports no explicit HDR indicators, avoiding an unsupported HEVC-only HDR10+ extractor call.
+- Keeps FFprobe-detected HDR10+ as present; H.264 sources with explicit PQ/HLG transfer characteristics or HDR/Dolby Vision side data remain inconclusive and are not silently classified as SDR.
+- Leaves HEVC HDR10+ detection, the 480-second timeout, and all Dolby Vision P8.1 preparation and preservation paths unchanged.
+
 **<span style="color:#56adda">0.1.20-av1dv-1.6</span>**
 - Always extracts the source HEVC and reinjects the original Dolby Vision RPU into a prepared elementary stream before SVT-AV1 encoding, including sources with no detected crop.
 - Keeps Level 5 crop validation and adjustment only for physically cropped sources; no-crop sources preserve their original RPU unchanged.
